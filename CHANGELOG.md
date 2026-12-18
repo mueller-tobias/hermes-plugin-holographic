@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.2+de.4 — 2026-12-18 (fork)
+
+- Add optional `prefetch_entity_guard` checks for automatic recall using entity links and a German name heuristic before recording hits.
+
 ## 0.29.2+de.3 — 2026-12-18 (fork)
 
 - Add the opt-in `search_single_entity` setting for current explicit searches. Apply entity links before ranking and check semantic supplements before returning results.

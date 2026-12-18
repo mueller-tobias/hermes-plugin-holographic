@@ -3,7 +3,7 @@ resolution, trust scoring, and HRR-based compositional retrieval. Original plugi
 Config in $HERMES_HOME/config.yaml under plugins.hermes-memory-store: db_path ($HERMES_HOME/memory_store.db),
 auto_extract (false), default_trust (0.5), min_trust_threshold (0.3), temporal_decay_half_life (0),
 hrr_dim (1024), hrr_weight (0.3), mirror_memory_writes (false), prefetch_min_coverage (0.3),
-prefetch_repeat_turns (6), prefetch_presence_gate (false), graph_expansion (false), search_single_entity (false), recall_indicator (true), recall_source (off | short), cron_writes (true), scope (profile |
+prefetch_entity_guard (false), prefetch_repeat_turns (6), prefetch_presence_gate (false), graph_expansion (false), search_single_entity (false), recall_indicator (true), recall_source (off | short), cron_writes (true), scope (profile |
 user | chat | thread); search by meaning, online and off by default: embeddings (off | on), embedding_url,
 embedding_model, embedding_key_env, embedding_dimensions, embedding_timeout, embedding_min_score,
 embedding_prefetch_facts, embedding_weight, embedding_space, embedding_catch_up_seconds (embeddings.py, README).
@@ -906,6 +906,7 @@ class HolographicMemoryProvider(MemoryProvider):
         self._repeat_turns = self._number("prefetch_repeat_turns", 6, int)
         # Presence gate (issue #59): an experiment, off by default; while off the code below never runs
         self._presence_gate = is_truthy_value(self._config.get("prefetch_presence_gate", False))
+        self._prefetch_entity_guard = is_truthy_value(self._config.get("prefetch_entity_guard", False))
         self._search_single_entity = is_truthy_value(self._config.get("search_single_entity", False))
         # Graph recall, off by default: a discovery is a fact the words never matched, reached through a
         # co-occurrence edge. Off until it is measured on a real store (docs/memory-graph.md).
@@ -1409,6 +1410,8 @@ class HolographicMemoryProvider(MemoryProvider):
                 fresh, by_meaning = self._unified_stream(query, meaning, candidates, key, turn)
             else:
                 fresh, by_meaning = self._off_layout(query, meaning, key, turn, candidates)
+            if fresh and self._prefetch_entity_guard:
+                fresh = self._retriever.guard_prefetch(query, fresh)
             lines = []
             if fresh:
                 sources = self._store.current_sources([f["fact_id"] for f in fresh]) if self._recall_source else {}
