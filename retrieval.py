@@ -260,7 +260,8 @@ class FactRetriever:
             return None
 
     def search(self, query: str, category: str | None = None, min_trust: float = 0.3, limit: int = 10,
-               corpus: _Corpus | None = None, roots: bool = True, meaning: Meaning | None = None) -> list[dict]:
+               corpus: _Corpus | None = None, roots: bool = True, meaning: Meaning | None = None,
+               allowed_ids: set[int] | None = None) -> list[dict]:
         """FTS5 candidates (limit*3) → Jaccard + HRR rerank → trust weighting → optional temporal decay
         0.5^(age_days / half_life). Returns fact dicts with 'score', sorted desc. *corpus*: the current facts by
         default; search_as_of passes the versions of a date. *roots*=False matches words exactly, as 0.8.0 did (the
@@ -301,6 +302,10 @@ class FactRetriever:
         # when the graph is enabled.
         expanded = self._expand_by_graph(query, candidates, category, min_trust) \
             if self.graph_expansion and corpus is self._current and roots else set()
+        # Current explicit search can restrict the pool before an unrelated hit consumes a result slot.
+        if allowed_ids is not None:
+            candidates = {fid: fact for fid, fact in candidates.items() if fid in allowed_ids}
+            expanded = expanded & allowed_ids
         return self._rerank(query, list(candidates.values()), limit,
                             meaning if corpus is self._current else None, expanded=expanded)
 

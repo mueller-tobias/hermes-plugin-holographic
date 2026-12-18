@@ -11,6 +11,15 @@ shipped inside Hermes core as `plugins/memory/holographic/`; Nous Research
 copy was scheduled to leave core (announced for October 15, 2026). Same provider name, same config, same database:
 users who have `memory.provider: holographic` keep their facts. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
+## Optional single-entity search
+
+Set `plugins.hermes-memory-store.search_single_entity` to `true` to restrict current
+`fact_store` searches that mention exactly one known entity to facts linked to that entity.
+This also applies to matches added by semantic search. The default is off.
+The entity index includes people and other named objects. Missing links can hide relevant facts.
+Queries with zero or several recognized entities keep broad retrieval, so an unknown name can
+still return matches for another person. Historical searches and automatic recall are unchanged.
+
 ## Task outcomes and memory explanations (0.20.0)
 
 An accurate fact can still be the wrong answer to a task — for example, a fact about another person with the same

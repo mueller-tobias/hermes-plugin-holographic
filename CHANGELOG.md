@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.2+de.3 — 2026-12-18 (fork)
+
+- Add the opt-in `search_single_entity` setting for current explicit searches. Apply entity links before ranking and check semantic supplements before returning results.
+
 ## 0.29.2+de.2 — 2026-11-17 (fork)
 
 ### Fixed
