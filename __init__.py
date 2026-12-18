@@ -3,7 +3,7 @@ resolution, trust scoring, and HRR-based compositional retrieval. Original plugi
 Config in $HERMES_HOME/config.yaml under plugins.hermes-memory-store: db_path ($HERMES_HOME/memory_store.db),
 auto_extract (false), default_trust (0.5), min_trust_threshold (0.3), temporal_decay_half_life (0),
 hrr_dim (1024), hrr_weight (0.3), mirror_memory_writes (false), prefetch_min_coverage (0.3),
-prefetch_repeat_turns (6), prefetch_presence_gate (false), graph_expansion (false), recall_indicator (true), recall_source (off | short), cron_writes (true), scope (profile |
+prefetch_repeat_turns (6), prefetch_presence_gate (false), graph_expansion (false), search_single_entity (false), recall_indicator (true), recall_source (off | short), cron_writes (true), scope (profile |
 user | chat | thread); search by meaning, online and off by default: embeddings (off | on), embedding_url,
 embedding_model, embedding_key_env, embedding_dimensions, embedding_timeout, embedding_min_score,
 embedding_prefetch_facts, embedding_weight, embedding_space, embedding_catch_up_seconds (embeddings.py, README).
@@ -906,6 +906,7 @@ class HolographicMemoryProvider(MemoryProvider):
         self._repeat_turns = self._number("prefetch_repeat_turns", 6, int)
         # Presence gate (issue #59): an experiment, off by default; while off the code below never runs
         self._presence_gate = is_truthy_value(self._config.get("prefetch_presence_gate", False))
+        self._search_single_entity = is_truthy_value(self._config.get("search_single_entity", False))
         # Graph recall, off by default: a discovery is a fact the words never matched, reached through a
         # co-occurrence edge. Off until it is measured on a real store (docs/memory-graph.md).
         self._graph_expansion = is_truthy_value(self._config.get("graph_expansion", False))
@@ -2673,9 +2674,16 @@ class HolographicMemoryProvider(MemoryProvider):
                                  + ("; see 'undetermined' for what may have." if found["undetermined"] else "."))
             found["count"] = len(found["results"])
             return _dumps(found)
+        # A comparison may need separate facts for each name. Restrict only an unambiguous single mention.
+        allowed_ids = None
+        if self._search_single_entity:
+            entities = self._store.mentioned_entity_ids(a["query"])
+            if len(entities) == 1:
+                allowed_ids = {row[0] for row in self._store.read(
+                    "SELECT fact_id FROM fact_entities WHERE entity_id = ?", tuple(entities))}
         limit, meaning = _limit(a), self._meaning_of(a["query"], before_turn=False)
         results = self._retriever.search(a["query"], category=a.get("category"), min_trust=self._trust_floor(a),
-                                         limit=limit, meaning=meaning)
+                                         limit=limit, meaning=meaning, allowed_ids=allowed_ids)
         words = list(results)
         self._observe("lexical_candidates", results)
         # Rescoring, after search() and before the by_meaning / beyond_words splice (rerank.py): the pool is
@@ -2726,6 +2734,8 @@ class HolographicMemoryProvider(MemoryProvider):
                                                      z_min=embeddings.SEARCH_Z_FLOOR, min_score=min_score):
                 fact["match"] = "meaning"
                 results.append(fact)
+        if allowed_ids is not None:  # Both semantic supplements can add facts outside the lexical pool.
+            results = [fact for fact in results if fact["fact_id"] in allowed_ids]
         if meaning is not None and logger.isEnabledFor(logging.DEBUG):  # stage trace: ids only, no fact text
             traced = [f["fact_id"] for f in results if f.get("match") == "meaning"]
             logger.debug("holographic: embed: meaning search returned %d fact(s): %s", len(traced), _trace_ids(traced))
