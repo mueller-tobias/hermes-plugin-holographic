@@ -674,6 +674,26 @@ class FactRetriever:
         ids, matrix, hashes = self.vector_index(tag).matrix_with_hashes(int(vector.shape[0]))
         return Meaning(ids, matrix @ vector, weight, hashes) if ids else None
 
+    def guard_prefetch(self, query: str, facts: list[dict]) -> list[dict]:
+        """Scope the final recall block before any hit counts as delivered."""
+        known = self.store.mentioned_entity_ids(query)
+        if len(known) == 1:
+            entity_id = next(iter(known))
+            return [fact for fact in facts if self.store.read(
+                "SELECT 1 FROM fact_entities WHERE fact_id = ? AND entity_id = ?",
+                (fact["fact_id"], entity_id))]
+        if known:
+            return facts  # A comparison can need separate facts about each entity.
+        # German nouns are capitalized too. Treat a mid-sentence capital as a possible
+        # unknown name only if the German lexicon cannot explain it as a word or compound.
+        analysis = analyze(query)
+        if not analysis.german or not analysis.suffix_words:
+            return facts
+        names = {_text.fold(word.lower()) for word in _inner_capitals(query)} & analysis.suffix_words
+        if not names:
+            return facts
+        return [fact for fact in facts if names <= analyze(fact["content"]).bag]
+
     def names_fit(self, query: str, fact: dict) -> bool:
         """Does a fact offered on meaning alone mention whoever the message names: every capitalized word inside a
         sentence, in any word form (or among the fact's keywords), and every known entity the message mentions? In

@@ -11,6 +11,20 @@ shipped inside Hermes core as `plugins/memory/holographic/`; Nous Research
 copy was scheduled to leave core (announced for October 15, 2026). Same provider name, same config, same database:
 users who have `memory.provider: holographic` keep their facts. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
+## Optional prefetch entity guard
+
+Set `plugins.hermes-memory-store.prefetch_entity_guard` to `true` to check the
+final automatic recall block before recording delivery. The default is off.
+If the message mentions one recognized entity, only facts linked to that
+entity can enter the block. Multiple recognized entities allow comparisons.
+
+When no entity is recognized in German, the guard checks capitalized words
+inside sentences that the German dictionary cannot explain. Each such word
+must occur in the fact. This heuristic can miss names that are common nouns,
+lowercase or at sentence start. It can hide relevant facts when the dictionary
+lacks an ordinary word or a fact lacks the appropriate entity link. It does
+not infer family relationships or change explicit search.
+
 ## Optional single-entity search
 
 Set `plugins.hermes-memory-store.search_single_entity` to `true` to restrict current
